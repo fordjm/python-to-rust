@@ -89,7 +89,7 @@ id=$(gh api repos/sparks-and-grease/python-to-rust/rulesets --jq '.[] | select(.
 gh api "repos/sparks-and-grease/python-to-rust/rulesets/$id" --jq '.conditions.ref_name'
 ```
 
-  Expect `exclude` to list `refs/heads/bot/**`, `refs/heads/main`, and `refs/heads/dependabot/**`. Without the Dependabot exclude, Dependabot security updates (`automated_security_fixes: true`) could not push their `dependabot/**` branches.
+  Expect `exclude` to list `refs/heads/bot/**`, `refs/heads/bot/**/*`, `refs/heads/main`, `refs/heads/dependabot/**`, and `refs/heads/dependabot/**/*`. Without the Dependabot exclude, Dependabot security updates (`automated_security_fixes: true`) could not push their `dependabot/**` branches.
 
 - [ ] Only after the follow-up workflow pull request (`infra-read` environment, Infrastructure Plan deleted) has merged, re-enable Infrastructure Apply and Infrastructure Drift, and run drift once. Do not re-enable Infrastructure Plan; that pull request deletes it.
 
@@ -110,7 +110,7 @@ gh run list --repo sparks-and-grease/python-to-rust --workflow infra-drift.yaml 
 
 Bots push working branches named `bot/<role>/<short-description>`, for example `bot/pywrighter/fix-parser`. Roles: `pywrighter`, `merge-cop`, `archimedes`, `devops-doctor`.
 
-The "Bot branches only" ruleset blocks creating, updating, and deleting every branch except `bot/**`, `main`, and `dependabot/**`. `dependabot/**` is excluded because Dependabot opens security-fix branches there and is not an admin. `main` is excluded because it has its own ruleset, "Protect main: python-to-rust", and receives merges; an update restriction on `main` would block normal pull request merges. The "No tags" ruleset blocks creating, updating, and deleting every tag. Jason, as repository admin, is the only bypass on both, in `always` mode. "Protect main" is unchanged: 1 approval, stale reviews dismissed, last-push approval, code-owner review, required checks `pytest` and `Analyze (python)` (strict), squash-only merges.
+The "Bot branches only" ruleset blocks creating, updating, and deleting every branch except `bot/**`, `bot/**/*`, `main`, `dependabot/**`, and `dependabot/**/*`. The `/**/*` patterns allow the nested names used by bots and by Dependabot. `dependabot/**` is excluded because Dependabot opens security-fix branches there and is not an admin. `main` is excluded because it has its own ruleset, "Protect main: python-to-rust", and receives merges; an update restriction on `main` would block normal pull request merges. The "No tags" ruleset blocks creating, updating, and deleting every tag. Jason, as repository admin, is the only bypass on both, in `always` mode. "Protect main" is unchanged: 1 approval, stale reviews dismissed, last-push approval, code-owner review, required checks `pytest` and `Analyze (python)` (strict), squash-only merges.
 
 ## Accepted limits
 
@@ -120,15 +120,23 @@ The "Bot branches only" ruleset blocks creating, updating, and deleting every br
 
 ## Cutover verification (2027-01-01)
 
-These checks verify the bots' default login on the new organization-owned fine-grained token ([#44](https://github.com/sparks-and-grease/python-to-rust/issues/44), [#52](https://github.com/sparks-and-grease/python-to-rust/issues/52)).
+These measured checks verify the bots' default login on the new organization-owned fine-grained token ([#44](https://github.com/sparks-and-grease/python-to-rust/issues/44), [#52](https://github.com/sparks-and-grease/python-to-rust/issues/52)), using [#54](https://github.com/sparks-and-grease/python-to-rust/pull/54) for the pull request checks.
 
 | Test | Result | Evidence |
 | --- | --- | --- |
-| Reach | Pass | Default login is `botatorium` on a fine-grained token with no classic scopes, expiring 2027-01-31 18:12 UTC. It has push access to this repository and is not an admin. Reading `botatorium/ciso` fails with HTTP 404, as intended. |
+| Reach | Pass | Default login is `botatorium` on a fine-grained token with no classic scopes, expiring 2027-01-31 18:12 UTC. It has push access to this repository and is not an admin. |
+| Home-repo isolation | Pass | Reading `botatorium/ciso` fails with HTTP 404, as intended. |
 | Issue and labeling | Pass | Filed [#52](https://github.com/sparks-and-grease/python-to-rust/issues/52) from the task template. The [labeler](https://github.com/sparks-and-grease/python-to-rust/actions/runs/53180405638) added `bot:devops-doctor`. |
-| Board | Partial | The token can list the organization project and its fields. #52 was not on the board when checked after filing; adding it with `gh project item-add` and setting its Status to Ready with `gh project item-edit` both succeeded. |
-| Push | Fail | The "Bot branches only" ruleset rejected `bot/devops-doctor/cutover-check`: `GH013` ... `Cannot create ref due to creations being restricted.` Its exclusion `refs/heads/bot/**` covers only one level below `bot/`. |
-| Non-bot branch rule | Pass | Pushing `test-not-bot` was rejected because creations are restricted. No branch was created. |
-| Tag rule | Pass | Pushing `refs/tags/test-tag` was rejected because creations are restricted. No tag was created. |
-| CI | Not run | Blocked because the bot branch could not be pushed and no pull request was opened. |
-| PR label and review status | Not run | Blocked because no pull request was opened. |
+| Board edit | Pass | Added #52 to the organization project with `gh project item-add` and set its Status to Ready with `gh project item-edit`. |
+| Non-bot branch rule | Pass | Pushing `test-not-bot` was rejected with GH013 because creations are restricted. No branch was created. |
+| Tag rule | Pass | Pushing `refs/tags/test-tag` was rejected with GH013 because creations are restricted. No tag was created. |
+| Nested bot branch push | Pass | Before #53, the "Bot branches only" ruleset rejected `bot/devops-doctor/cutover-check`: `GH013` ... `Cannot create ref due to creations being restricted.` Its exclusion `refs/heads/bot/**` covered only one level below `bot/`. After [#53](https://github.com/sparks-and-grease/python-to-rust/pull/53) added `refs/heads/bot/**/*` and `refs/heads/dependabot/**/*`, and the [apply run](https://github.com/sparks-and-grease/python-to-rust/actions/runs/53181140603) succeeded, GitHub accepted the same branch at 7dc7563. |
+| PR opened | Pass | `botatorium` opened [#54](https://github.com/sparks-and-grease/python-to-rust/pull/54) against `main`, linked to close #44 and #52. |
+| CI: unit | Pass | On 7dc7563, Ruff passed and the [unit job](https://github.com/sparks-and-grease/python-to-rust/actions/runs/53181589263/job/164686321580) ran 165 tests, all passing. |
+| CI: acceptance | Pass | On 7dc7563, the [acceptance job](https://github.com/sparks-and-grease/python-to-rust/actions/runs/53181589263/job/164686322005) ran 9 tests, all passing. |
+| CI: pytest gate | Pass | The required [pytest gate](https://github.com/sparks-and-grease/python-to-rust/actions/runs/53181589263/job/164686921787) passed on 7dc7563. |
+| CI: CodeQL | Pass | The required [Analyze (python)](https://github.com/sparks-and-grease/python-to-rust/actions/runs/53181589260/job/164686321973) check passed on 7dc7563. |
+| PR auto-label | Pass | The [label-bot-items workflow](https://github.com/sparks-and-grease/python-to-rust/actions/runs/53181589333) added `bot:devops-doctor` to #54. |
+| PR comment | Pass | Posted a [test comment](https://github.com/sparks-and-grease/python-to-rust/pull/54#issuecomment-8288113378) on #54; the API reports its author as `botatorium`. |
+| PR added to board and set to In Review | Pass | Added #54 to the organization project with `gh project item-add` and set its Status to In Review with `gh project item-edit`. Reading the item back returned In Review. |
+| Board auto-add | Fail | Neither #52 nor #54 was added automatically. #54 was still absent after its initial CI checks finished. Until auto-add is enabled in the Workflows tab of organization project 1, bots must add items manually. No project workflows were changed. |
