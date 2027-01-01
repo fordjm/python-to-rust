@@ -42,5 +42,7 @@ provider = "groq"
 [[models]]
 id = "gemini-4-hydrogen"
 provider = "google"
+
+[[models]]
 id = "qwen/qwen3-coder-30b-a3b-instruct"
 provider = "openrouter"
