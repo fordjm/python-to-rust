@@ -117,3 +117,18 @@ The "Bot branches only" ruleset blocks creating, updating, and deleting every br
 - All bots share one botatorium identity and token. Least privilege and attribution between bots are conventions, enforced only by Jason's review.
 - `bot:*` labels and the `Author bot:` and `Filed by:` lines are self-reported and never gate trust.
 - With bots pushing branches in this repository, the environment gates are the boundary that must hold every admin-capable secret: `infra` (main only, Jason as required reviewer) for the write token, and `infra-read` (main only) for the plan/drift token, which is admin-write.
+
+## Cutover verification (2027-01-01)
+
+These checks verify the bots' default login on the new organization-owned fine-grained token ([#44](https://github.com/sparks-and-grease/python-to-rust/issues/44), [#52](https://github.com/sparks-and-grease/python-to-rust/issues/52)).
+
+| Test | Result | Evidence |
+| --- | --- | --- |
+| Reach | Pass | Default login is `botatorium` on a fine-grained token with no classic scopes, expiring 2027-01-31 18:12 UTC. It has push access to this repository and is not an admin. Reading `botatorium/ciso` fails with HTTP 404, as intended. |
+| Issue and labeling | Pass | Filed [#52](https://github.com/sparks-and-grease/python-to-rust/issues/52) from the task template. The [labeler](https://github.com/sparks-and-grease/python-to-rust/actions/runs/53180405638) added `bot:devops-doctor`. |
+| Board | Partial | The token can list the organization project and its fields. #52 was not on the board when checked after filing; adding it with `gh project item-add` and setting its Status to Ready with `gh project item-edit` both succeeded. |
+| Push | Pass | `bot/devops-doctor/cutover-check` was pushed directly to `sparks-and-grease/python-to-rust`. |
+| Non-bot branch rule | Pending | Pending. |
+| Tag rule | Pending | Pending. |
+| CI | Pending | Pending. |
+| PR label and review status | Pending | Pending. |
