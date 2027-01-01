@@ -11,7 +11,7 @@ def test_main_binds_runtime_and_launches(monkeypatch):
 
     import python_to_rust
     from python_to_rust import build_ui as build_ui_module
-    from python_to_rust import models as models_module
+    from python_to_rust import llm as llm_module
     from python_to_rust import runtime as runtime_module
     from python_to_rust import toolchain as toolchain_module
     from python_to_rust.problems import load_problems
@@ -22,12 +22,7 @@ def test_main_binds_runtime_and_launches(monkeypatch):
     runtime = runtime_module.Runtime(
         toolchain=toolchain,
         system_info="info",
-        models=models_module.ModelRegistry(
-            {
-                m: models_module.RegisteredModel(models_module.ModelSpec(m, "p"), None)
-                for m in ("m1", "m2")
-            }
-        ),
+        models=llm_module.ModelRegistry({m: None for m in ("m1", "m2")}),
     )
 
     ui = MagicMock()

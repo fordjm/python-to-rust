@@ -108,6 +108,20 @@ def test_run_process_hides_api_keys_from_child(monkeypatch):
     assert outcome.stdout.strip() == "[]"
 
 
+def test_child_env_strips_every_key_in_a_fixture_catalog(monkeypatch):
+    from helpers import FIXTURE_CATALOG, FIXTURE_KEY_VARS
+
+    from python_to_rust.llm.catalog import key_env_vars
+
+    monkeypatch.setattr(runners, "key_env_vars", lambda: key_env_vars(FIXTURE_CATALOG))
+    for var in FIXTURE_KEY_VARS:
+        monkeypatch.setenv(var, "sk-test-sentinel")
+    monkeypatch.setenv("KEEP_ME", "yes")
+    env = runners._child_env()
+    assert [v for v in FIXTURE_KEY_VARS if v in env] == []
+    assert env["KEEP_ME"] == "yes"
+
+
 def test_run_process_timeout_does_not_wait_for_grandchildren(tmp_path):
     # In child, the explicit `stdout=sys.stdout` is what makes the grandchild inherit the pipe handle on Windows.
     pidfile = tmp_path / "grandchild.pid"

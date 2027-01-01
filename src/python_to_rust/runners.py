@@ -1,6 +1,6 @@
 # ============================================================================
 # runners.py — compile and run Rust, or run Python, each in its own subprocess
-# Depends on: build_openai_api_client, results, toolchain.
+# Depends on: llm.catalog, results, toolchain.
 # ============================================================================
 
 import contextlib
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from .build_openai_api_client import API_KEY_ENV_VARS
+from .llm.catalog import key_env_vars
 from .results import RunResult
 from .toolchain import SOURCE_EXTENSION, Toolchain
 
@@ -24,7 +24,7 @@ PYTHON_RUN_TIMEOUT_S = 300.0  # slow laptops: the Python baseline can take minut
 def _child_env() -> dict[str, str]:
     """Parent env minus API keys; generated code never sees credentials."""
     env = os.environ.copy()
-    for var in API_KEY_ENV_VARS:
+    for var in key_env_vars():
         env.pop(var, None)
     return env
 
