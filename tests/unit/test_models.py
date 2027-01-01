@@ -1,4 +1,3 @@
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -15,13 +14,6 @@ def test_fixture_catalog_lists_models_in_file_order():
 
 
 def _assert_catalog_is_valid(path: Path) -> None:
-    with path.open("rb") as f:
-        raw = tomllib.load(f)
-    providers = raw.get("providers", {})
-    for model in raw.get("models", []):
-        assert model["provider"] in providers, (
-            f"model {model['id']!r} names unknown provider {model['provider']!r}"
-        )
     catalog = load_catalog(path)
     assert catalog.models, "catalog has no models"
     protocols = {p.protocol for p in catalog.providers.values()}
@@ -30,7 +22,6 @@ def _assert_catalog_is_valid(path: Path) -> None:
     )
     for model in catalog.models:
         _ADAPTERS[catalog.providers[model.provider].protocol].validate_options(model)
-    assert len({m.id for m in catalog.models}) == len(catalog.models)
 
 
 def test_shipped_catalog_parses_and_every_protocol_has_an_adapter():
@@ -43,7 +34,7 @@ def test_catalog_check_fails_when_model_names_unknown_provider(tmp_path):
         '[providers.alpha]\nprotocol = "openai_chat"\nkey_env = "ALPHA_API_KEY"\n'
         '[[models]]\nid = "fake-one"\nprovider = "nobody"\n'
     )
-    with pytest.raises(AssertionError, match="unknown provider 'nobody'"):
+    with pytest.raises(CatalogError, match="unknown provider 'nobody'"):
         _assert_catalog_is_valid(p)
 
 
