@@ -1,9 +1,12 @@
+import tomllib
+from pathlib import Path
+
 import pytest
 from helpers import FIXTURE_CATALOG, FIXTURE_IDS
 
 from python_to_rust.llm import DEFAULT_CATALOG, CatalogError, key_env_vars, load_models
-from python_to_rust.llm.adapters import openai_chat
 from python_to_rust.llm.catalog import load_catalog
+from python_to_rust.llm.registry import _ADAPTERS
 
 
 def test_fixture_catalog_lists_models_in_file_order():
@@ -11,14 +14,37 @@ def test_fixture_catalog_lists_models_in_file_order():
     assert [m.id for m in catalog.models] == FIXTURE_IDS
 
 
-def test_shipped_catalog_parses_and_every_protocol_has_an_adapter():
-    catalog = load_catalog(DEFAULT_CATALOG)
-    assert catalog.models, "shipped catalog has no models"
+def _assert_catalog_is_valid(path: Path) -> None:
+    with path.open("rb") as f:
+        raw = tomllib.load(f)
+    providers = raw.get("providers", {})
+    for model in raw.get("models", []):
+        assert model["provider"] in providers, (
+            f"model {model['id']!r} names unknown provider {model['provider']!r}"
+        )
+    catalog = load_catalog(path)
+    assert catalog.models, "catalog has no models"
     protocols = {p.protocol for p in catalog.providers.values()}
-    assert protocols <= {"openai_chat"}
+    assert protocols <= set(_ADAPTERS), (
+        f"protocols with no adapter: {protocols - set(_ADAPTERS)}"
+    )
     for model in catalog.models:
-        openai_chat.Model.validate_options(model)
+        _ADAPTERS[catalog.providers[model.provider].protocol].validate_options(model)
     assert len({m.id for m in catalog.models}) == len(catalog.models)
+
+
+def test_shipped_catalog_parses_and_every_protocol_has_an_adapter():
+    _assert_catalog_is_valid(DEFAULT_CATALOG)
+
+
+def test_catalog_check_fails_when_model_names_unknown_provider(tmp_path):
+    p = tmp_path / "models.toml"
+    p.write_text(
+        '[providers.alpha]\nprotocol = "openai_chat"\nkey_env = "ALPHA_API_KEY"\n'
+        '[[models]]\nid = "fake-one"\nprovider = "nobody"\n'
+    )
+    with pytest.raises(AssertionError, match="unknown provider 'nobody'"):
+        _assert_catalog_is_valid(p)
 
 
 def test_key_env_vars_includes_providers_with_no_models():
