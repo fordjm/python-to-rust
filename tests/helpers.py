@@ -108,6 +108,7 @@ def runtime_with(model: FakeChatModel | None = None) -> Runtime:
         toolchain=Toolchain(rustc=Path("/usr/bin/rustc")),
         system_info={"os": "test"},
         models=ModelRegistry({model.id: model}),
+        key_vars=FIXTURE_KEY_VARS,
     )
 
 

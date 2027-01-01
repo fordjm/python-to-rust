@@ -108,18 +108,43 @@ def test_run_process_hides_api_keys_from_child(monkeypatch):
     assert outcome.stdout.strip() == "[]"
 
 
-def test_child_env_strips_every_key_in_a_fixture_catalog(monkeypatch):
-    from helpers import FIXTURE_CATALOG, FIXTURE_KEY_VARS
+def test_runners_strip_every_key_of_a_non_default_catalog(tmp_path, monkeypatch):
+    import openai
+    from helpers import FIXTURE_KEY_VARS, build, clear_keys, client
 
-    from python_to_rust.llm.catalog import key_env_vars
-
-    monkeypatch.setattr(runners, "key_env_vars", lambda: key_env_vars(FIXTURE_CATALOG))
-    for var in FIXTURE_KEY_VARS:
-        monkeypatch.setenv(var, "sk-test-sentinel")
+    clear_keys(monkeypatch)
+    monkeypatch.setattr(openai, "OpenAI", lambda **kw: client())
+    path = os.environ["PATH"]
+    rt = build(tmp_path, monkeypatch, alpha="k", beta="k", gamma="k", retired="k")
+    monkeypatch.setenv("PATH", path)
+    assert rt.key_vars == FIXTURE_KEY_VARS
     monkeypatch.setenv("KEEP_ME", "yes")
-    env = runners._child_env()
+
+    def no_read(*args, **kwargs):
+        pytest.fail("the catalog was read again while starting a subprocess")
+
+    monkeypatch.setattr(runners, "key_env_vars", no_read)
+    env = runners._child_env(rt.key_vars)
     assert [v for v in FIXTURE_KEY_VARS if v in env] == []
     assert env["KEEP_ME"] == "yes"
+
+    probe = f"import os; print([v for v in {(*FIXTURE_KEY_VARS, 'KEEP_ME')!r} if v in os.environ])"
+    res = run_python(probe, key_vars=rt.key_vars)
+    assert (res.ok, res.stdout.strip()) == (True, "['KEEP_ME']")
+
+    fake = FakeRun(done(), done())
+    envs = []
+
+    def spawn(cmd, **kw):
+        envs.append(kw["env"])
+        return fake(cmd, **kw)
+
+    monkeypatch.setattr(runners, "_spawn", spawn)
+    compile_and_run("fn main() {}", TC, key_vars=rt.key_vars)
+    assert len(envs) == 2
+    for child in envs:
+        assert [v for v in FIXTURE_KEY_VARS if v in child] == []
+        assert child["KEEP_ME"] == "yes"
 
 
 def test_run_process_timeout_does_not_wait_for_grandchildren(tmp_path):

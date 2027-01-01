@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .llm import DEFAULT_CATALOG, ModelRegistry, load_models
+from .llm import DEFAULT_CATALOG, ModelRegistry, key_env_vars, load_models
 from .toolchain import Toolchain, resolve_toolchain
 
 
@@ -19,6 +19,7 @@ class Runtime:
     toolchain: Toolchain
     system_info: Any
     models: ModelRegistry
+    key_vars: tuple[str, ...]  # API key variables of the loaded catalog
 
     @property
     def model_ids(self) -> list[str]:
@@ -48,4 +49,5 @@ def build_runtime(
         toolchain=resolve_toolchain(rust_info_fn(), platform=platform),
         system_info=system_info_fn(),
         models=models,
+        key_vars=key_env_vars(catalog),
     )
