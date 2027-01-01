@@ -16,6 +16,11 @@ protocol = "openai_chat"
 key_env = "GROQ_API_KEY"
 base_url = "https://api.groq.com/openai/v1"
 
+[providers.google]
+protocol = "openai_chat"
+key_env = "GEMINI_API_KEY"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
 [providers.openrouter]
 protocol = "openai_chat"
 key_env = "OPENROUTER_API_KEY"
@@ -33,6 +38,10 @@ provider = "grok"
 [[models]]
 id = "openai/gpt-oss-120b"
 provider = "groq"
+
+[[models]]
+id = "gemini-4-hydrogen"
+provider = "google"
 
 [[models]]
 id = "qwen/qwen3-coder-30b-a3b-instruct"
