@@ -3,6 +3,7 @@ import sys
 import textwrap
 from pathlib import Path
 
+import pytest
 from helpers import probe_env
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,11 +80,10 @@ def test_import_llm_catalog_has_no_side_effects_and_does_not_load_dotenv_or_open
     assert r.stderr == ""
 
 
-def test_only_llm_adapters_import_a_vendor_sdk():
+def _assert_only_adapters_import_vendor_sdks(package: Path) -> None:
     import ast
 
-    vendor_sdks = {"openai", "anthropic", "google", "litellm", "mistralai", "cohere"}
-    package = ROOT / "src" / "python_to_rust"
+    vendor_sdks = {"openai", "anthropic", "litellm", "mistralai", "cohere"}
     adapters = package / "llm" / "adapters"
     offenders = []
     for path in sorted(package.rglob("*.py")):
@@ -95,9 +95,27 @@ def test_only_llm_adapters_import_a_vendor_sdk():
                 names = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
                 names = [node.module]
-            if any(n.split(".")[0] in vendor_sdks for n in names):
+            roots = [n.split(".")[0] for n in names]
+            if any(r in vendor_sdks or r.startswith("google") for r in roots):
                 offenders.append(str(path.relative_to(package)))
-    assert offenders == []
+    assert offenders == [], f"vendor SDK imported outside llm/adapters/: {offenders}"
+
+
+def test_only_llm_adapters_import_a_vendor_sdk():
+    _assert_only_adapters_import_vendor_sdks(ROOT / "src" / "python_to_rust")
+
+
+def test_import_contract_fails_when_porter_imports_openai(tmp_path):
+    adapters = tmp_path / "llm" / "adapters"
+    adapters.mkdir(parents=True)
+    (adapters / "openai_chat.py").write_text("import openai")
+    (tmp_path / "porter.py").write_text("import openai")
+
+    with pytest.raises(AssertionError) as info:
+        _assert_only_adapters_import_vendor_sdks(tmp_path)
+    assert str(info.value).splitlines()[0] == (
+        "vendor SDK imported outside llm/adapters/: ['porter.py']"
+    )
 
 
 def test_init_has_no_main_block():
