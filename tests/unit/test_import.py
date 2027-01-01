@@ -67,16 +67,37 @@ def test_import_package_is_fast_offline_and_pulls_no_third_party_modules():
     assert callable(__import__("python_to_rust").main)
 
 
-def test_import_client_module_has_no_side_effects_and_does_not_load_dotenv():
+def test_import_llm_catalog_has_no_side_effects_and_does_not_load_dotenv_or_openai():
     r = _probe(
         """
-        import python_to_rust.build_openai_api_client
-        print("dotenv" in sys.modules)
+        import python_to_rust.llm.catalog, python_to_rust.llm, python_to_rust.llm.adapters.openai_chat
+        print("dotenv" in sys.modules, "openai" in sys.modules)
         """
     )
     assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == "False"
+    assert r.stdout.strip() == "False False"
     assert r.stderr == ""
+
+
+def test_only_llm_adapters_import_a_vendor_sdk():
+    import ast
+
+    vendor_sdks = {"openai", "anthropic", "google", "litellm", "mistralai", "cohere"}
+    package = ROOT / "src" / "python_to_rust"
+    adapters = package / "llm" / "adapters"
+    offenders = []
+    for path in sorted(package.rglob("*.py")):
+        if adapters in path.parents:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                names = [node.module]
+            if any(n.split(".")[0] in vendor_sdks for n in names):
+                offenders.append(str(path.relative_to(package)))
+    assert offenders == []
 
 
 def test_init_has_no_main_block():
