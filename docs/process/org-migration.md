@@ -127,8 +127,8 @@ These checks verify the bots' default login on the new organization-owned fine-g
 | Reach | Pass | Default login is `botatorium` on a fine-grained token with no classic scopes, expiring 2027-01-31 18:12 UTC. It has push access to this repository and is not an admin. Reading `botatorium/ciso` fails with HTTP 404, as intended. |
 | Issue and labeling | Pass | Filed [#52](https://github.com/sparks-and-grease/python-to-rust/issues/52) from the task template. The [labeler](https://github.com/sparks-and-grease/python-to-rust/actions/runs/53180405638) added `bot:devops-doctor`. |
 | Board | Partial | The token can list the organization project and its fields. #52 was not on the board when checked after filing; adding it with `gh project item-add` and setting its Status to Ready with `gh project item-edit` both succeeded. |
-| Push | Pass | `bot/devops-doctor/cutover-check` was pushed directly to `sparks-and-grease/python-to-rust`. |
-| Non-bot branch rule | Pending | Pending. |
-| Tag rule | Pending | Pending. |
-| CI | Pending | Pending. |
-| PR label and review status | Pending | Pending. |
+| Push | Fail | The "Bot branches only" ruleset rejected `bot/devops-doctor/cutover-check`: `GH013` ... `Cannot create ref due to creations being restricted.` Its exclusion `refs/heads/bot/**` covers only one level below `bot/`. |
+| Non-bot branch rule | Pass | Pushing `test-not-bot` was rejected because creations are restricted. No branch was created. |
+| Tag rule | Pass | Pushing `refs/tags/test-tag` was rejected because creations are restricted. No tag was created. |
+| CI | Not run | Blocked because the bot branch could not be pushed and no pull request was opened. |
+| PR label and review status | Not run | Blocked because no pull request was opened. |
