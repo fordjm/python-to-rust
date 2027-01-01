@@ -16,6 +16,11 @@ protocol = "openai_chat"
 key_env = "GROQ_API_KEY"
 base_url = "https://api.groq.com/openai/v1"
 
+[providers.anthropic]
+protocol = "openai_chat"
+key_env = "ANTHROPIC_API_KEY"
+base_url = "https://api.anthropic.com/v1/"
+
 [[models]]
 id = "gpt-6.1-sol"
 provider = "openai"
@@ -28,3 +33,7 @@ provider = "grok"
 [[models]]
 id = "openai/gpt-oss-120b"
 provider = "groq"
+
+[[models]]
+id = "claude-sonnet-5-5"
+provider = "anthropic"
