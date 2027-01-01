@@ -60,14 +60,17 @@ jobs:
           fi
           # Newer commits on main that leave the config untouched don't trigger
           # this workflow (paths filter), so they must not supersede this run.
-          changed=$(gh api "repos/$GITHUB_REPOSITORY/compare/${GITHUB_SHA}...${current}" \
-            --jq '[.files[].filename | select(. == ".github/infra.yaml")] | length')
+          # Fail closed: an incomplete or non-linear compare counts as superseded.
+          changed=$(gh api "repos/$GITHUB_REPOSITORY/compare/${GITHUB_SHA}...${current}" --jq '
+            if .status == "ahead" and (.files | length) < 300 then
+              [.files[] | select(.filename == ".github/infra.yaml" or .previous_filename == ".github/infra.yaml")] | length
+            else "unknown" end')
           if [[ "$changed" == "0" ]]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "::notice::main moved to $current without config changes; applying this revision."
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Superseded by $current; only the latest approved revision may apply."
+            echo "::warning::Not applying: main moved to $current and config changes since this revision could not be ruled out ($changed). If no newer apply runs, dispatch this workflow from main."
           fi
 
       - name: Reconcile approved state
