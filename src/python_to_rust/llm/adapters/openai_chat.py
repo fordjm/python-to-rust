@@ -5,8 +5,15 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Any
 
-from .. import Completion, FinishReason, ModelError, ModelTimeout, Prompt
 from ..catalog import ModelConfig, ProviderConfig
+from ..types import (
+    Completion,
+    FinishReason,
+    MissingAPIKeyError,
+    ModelError,
+    ModelTimeout,
+    Prompt,
+)
 
 if TYPE_CHECKING:
     from openai import OpenAI
@@ -15,24 +22,37 @@ _TOKEN_PARAMS = ("max_tokens", "max_completion_tokens")
 _OPTION_KEYS = {"max_tokens_param", "reasoning_effort"}
 
 
-class MissingAPIKeyError(RuntimeError):
-    """Raised when a provider's API key env var is unset or blank."""
-
-
-def build_client(provider: ProviderConfig) -> OpenAI:
-    from openai import OpenAI
-
-    api_key = (os.getenv(provider.key_env) or "").strip()
-    if not api_key:
-        raise MissingAPIKeyError(f"{provider.key_env} is not set")
-    return OpenAI(api_key=api_key, base_url=provider.base_url)
-
-
-class OpenAIChatModel:
+class Model:
     """A ChatModel served by one OpenAI-compatible client."""
 
+    @staticmethod
+    def build_client(provider: ProviderConfig) -> OpenAI:
+        from openai import OpenAI
+
+        api_key = (os.getenv(provider.key_env) or "").strip()
+        if not api_key:
+            raise MissingAPIKeyError(f"{provider.key_env} is not set")
+        return OpenAI(api_key=api_key, base_url=provider.base_url)
+
+    @staticmethod
+    def validate_options(config: ModelConfig) -> tuple[str, str | None]:
+        """Check a model's protocol-specific options. Returns (max_tokens_param, reasoning_effort)."""
+        options = config.options
+        where = f"model {config.id!r}"
+        if extra := set(options) - _OPTION_KEYS:
+            raise ValueError(f"{where}: unknown options {sorted(extra)}")
+        token_param = options.get("max_tokens_param", "max_tokens")
+        if token_param not in _TOKEN_PARAMS:
+            raise ValueError(
+                f"{where}: max_tokens_param must be one of {_TOKEN_PARAMS}"
+            )
+        effort = options.get("reasoning_effort")
+        if effort is not None and not isinstance(effort, str):
+            raise ValueError(f"{where}: reasoning_effort must be a string")
+        return token_param, effort
+
     def __init__(self, config: ModelConfig, client: Any) -> None:
-        token_param, effort = validate_options(config)
+        token_param, effort = Model.validate_options(config)
         self.id = config.id
         self.max_tokens = config.max_tokens
         self._client = client
@@ -72,18 +92,3 @@ def _is_timeout(exc: BaseException) -> bool:
     return isinstance(exc, TimeoutError) or any(
         "Timeout" in cls.__name__ for cls in type(exc).__mro__
     )
-
-
-def validate_options(config: ModelConfig) -> tuple[str, str | None]:
-    """Check a model's protocol-specific options. Returns (max_tokens_param, reasoning_effort)."""
-    options = config.options
-    where = f"model {config.id!r}"
-    if extra := set(options) - _OPTION_KEYS:
-        raise ValueError(f"{where}: unknown options {sorted(extra)}")
-    token_param = options.get("max_tokens_param", "max_tokens")
-    if token_param not in _TOKEN_PARAMS:
-        raise ValueError(f"{where}: max_tokens_param must be one of {_TOKEN_PARAMS}")
-    effort = options.get("reasoning_effort")
-    if effort is not None and not isinstance(effort, str):
-        raise ValueError(f"{where}: reasoning_effort must be a string")
-    return token_param, effort

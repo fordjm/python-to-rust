@@ -2,16 +2,24 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from importlib import import_module
 from pathlib import Path
-from typing import Literal, Protocol
 
+from .adapters.openai_chat import Model as _openai_chat_model
 from .catalog import (
     DEFAULT_CATALOG,
     CatalogError,
     check_protocols,
     key_env_vars,
     load_catalog,
+)
+from .types import (
+    ChatModel,
+    Completion,
+    FinishReason,
+    MissingAPIKeyError,
+    ModelError,
+    ModelTimeout,
+    Prompt,
 )
 
 __all__ = [
@@ -20,6 +28,7 @@ __all__ = [
     "ChatModel",
     "Completion",
     "FinishReason",
+    "MissingAPIKeyError",
     "ModelError",
     "ModelRegistry",
     "ModelTimeout",
@@ -27,39 +36,6 @@ __all__ = [
     "key_env_vars",
     "load_models",
 ]
-
-FinishReason = Literal["stop", "length", "other"]
-
-
-@dataclass(frozen=True)
-class Prompt:
-    system: str
-    user: str
-
-
-@dataclass(frozen=True)
-class Completion:
-    text: str | None
-    finish: FinishReason
-    # The provider's finish reason as received, for diagnostics. PortResult reports it.
-    raw_finish: str | None = None
-
-
-class ModelError(Exception):
-    """A model call failed. str(error) is the original "<ExceptionType>: <message>"."""
-
-
-class ModelTimeout(ModelError):
-    """A model call timed out."""
-
-
-class ChatModel(Protocol):
-    id: str  # stable key shown in the UI
-    max_tokens: int
-
-    def complete(self, prompt: Prompt) -> Completion:
-        """Ask the model once. Raises ModelTimeout or ModelError."""
-        ...
 
 
 @dataclass(frozen=True)
@@ -76,9 +52,7 @@ class ModelRegistry:
         return self.models.get(model_id)
 
 
-# Loaded after the types above exist, because adapters import them from this module.
-
-_ADAPTERS = {"openai_chat": import_module(f"{__name__}.adapters.openai_chat")}
+_ADAPTERS = {"openai_chat": _openai_chat_model}
 
 
 def load_models(
@@ -103,16 +77,14 @@ def load_models(
         adapter = adapters[provider.protocol]
         try:
             clients[name] = adapter.build_client(provider)
-        except adapter.MissingAPIKeyError:
+        except MissingAPIKeyError:
             continue
 
     models: dict[str, ChatModel] = {}
     for config in parsed.models:
         if config.provider in clients:
             adapter = adapters[parsed.providers[config.provider].protocol]
-            models[config.id] = adapter.OpenAIChatModel(
-                config, clients[config.provider]
-            )
+            models[config.id] = adapter(config, clients[config.provider])
     if not models:
         raise RuntimeError(
             "No model API key is configured. Set at least one of: "

@@ -17,7 +17,7 @@ def test_shipped_catalog_parses_and_every_protocol_has_an_adapter():
     protocols = {p.protocol for p in catalog.providers.values()}
     assert protocols <= {"openai_chat"}
     for model in catalog.models:
-        openai_chat.validate_options(model)
+        openai_chat.Model.validate_options(model)
     assert len({m.id for m in catalog.models}) == len(catalog.models)
 
 

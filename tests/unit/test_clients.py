@@ -3,7 +3,13 @@ from types import SimpleNamespace
 import pytest
 from helpers import FIXTURE_CATALOG, FIXTURE_KEY_VARS, clear_keys
 
-from python_to_rust.llm import ModelError, ModelTimeout, Prompt, load_models
+from python_to_rust.llm import (
+    MissingAPIKeyError,
+    ModelError,
+    ModelTimeout,
+    Prompt,
+    load_models,
+)
 from python_to_rust.llm.adapters import openai_chat
 from python_to_rust.llm.catalog import ProviderConfig, load_catalog
 
@@ -21,7 +27,7 @@ def test_build_client_reads_its_key_and_base_url_and_never_prints_it(
     provider, monkeypatch, capsys
 ):
     monkeypatch.setenv(provider.key_env, "sk-secret-abcdef")
-    c = openai_chat.build_client(provider)
+    c = openai_chat.Model.build_client(provider)
     assert c.api_key == "sk-secret-abcdef"
     if provider.base_url is None:
         assert str(c.base_url) == "https://api.openai.com/v1/"
@@ -33,8 +39,8 @@ def test_build_client_reads_its_key_and_base_url_and_never_prints_it(
 
 @pytest.mark.parametrize("provider", PROVIDERS, ids=lambda p: p.name)
 def test_build_client_raises_naming_the_missing_key(provider):
-    with pytest.raises(openai_chat.MissingAPIKeyError, match=provider.key_env):
-        openai_chat.build_client(provider)
+    with pytest.raises(MissingAPIKeyError, match=provider.key_env):
+        openai_chat.Model.build_client(provider)
 
 
 @pytest.mark.parametrize("blank", ["", " ", "   ", "\t\n"])
@@ -42,26 +48,26 @@ def test_build_client_treats_blank_keys_as_missing(blank, monkeypatch):
     for var in FIXTURE_KEY_VARS:
         monkeypatch.setenv(var, blank)
     for provider in PROVIDERS:
-        with pytest.raises(openai_chat.MissingAPIKeyError):
-            openai_chat.build_client(provider)
+        with pytest.raises(MissingAPIKeyError):
+            openai_chat.Model.build_client(provider)
 
 
 def test_build_client_strips_whitespace_around_keys(monkeypatch):
     monkeypatch.setenv("GAMMA_API_KEY", "  sk-padded \n")
     gamma = next(p for p in PROVIDERS if p.name == "gamma")
-    assert openai_chat.build_client(gamma).api_key == "sk-padded"
+    assert openai_chat.Model.build_client(gamma).api_key == "sk-padded"
 
 
 def test_missing_api_key_error_is_a_runtime_error():
-    assert issubclass(openai_chat.MissingAPIKeyError, RuntimeError)
+    assert issubclass(MissingAPIKeyError, RuntimeError)
 
 
 def test_providers_never_borrow_another_providers_key(monkeypatch):
     monkeypatch.setenv("ALPHA_API_KEY", "alpha-only")
     for provider in PROVIDERS:
         if provider.name != "alpha":
-            with pytest.raises(openai_chat.MissingAPIKeyError):
-                openai_chat.build_client(provider)
+            with pytest.raises(MissingAPIKeyError):
+                openai_chat.Model.build_client(provider)
 
 
 def test_provider_without_base_url_passes_none():
